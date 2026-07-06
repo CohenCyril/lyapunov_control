@@ -19,8 +19,6 @@ Import numFieldNormedType.Exports.
 Local Open Scope ring_scope.
 Local Open Scope classical_set_scope.
 
-Definition S2 {R : realType} := [set x : 'rV[R]_3 | `|x|_e = 1].
-
 Module PhysicalModel.
 Section physicalmodel.
 Variable R : realType.
@@ -32,6 +30,7 @@ Variable alpha : R -> 'rV[R]_n.  (* configuration velocity *)
 Variable g : 'rV[R]_n -> 'cV[R]_n. 
 Variable M : 'rV[R]_n -> 'M[R]_n. (* mass matrix *)
 Hypothesis Misposdef : forall q, posdefmx (M q).
+Hypothesis Missym : forall q, (M q) \is sym n R.
 Variable p : nat. (* nombre d'efforts externes *)
 Variable f_ext : 'I_p -> 'rV[R]_n -> 'rV[R]_6.  (* cinématique directe du point i *)
 Variable F_ext : 'I_p -> 'cV[R]_6. 
@@ -48,52 +47,83 @@ Hypothesis eqn1 : forall t,
    a autre chose ? *)
 
 Lemma eqn2 t : u^T = (M (q t)) *m (alpha_dot t)^T + (C (q t) (alpha t)) *m (alpha t)^T + g (q t) - tau_ext (q t). Proof. by rewrite (eqn1 t) -addrA subrr addr0. Qed.
-(* TODO integral gain formalization *)
+(* TODO integral gain formalization? *)
 
 Variable L : 'M[R]_n.
 Variable alpha_r : R -> 'rV[R]_n. (* TODO formaliser sa definition*)
-Definition s := alpha_r - alpha.
+Definition s := alpha_r - alpha. 
 
 Lemma Misinv : forall t, (M (q t)) \in unitmx.
 (* TODO *)
-(* THEOREME SPECTRAL *)
 Admitted.
 
 (* TODO reference configuration acceleration*)
 Definition alpha_dot3 t := 'D_1 alpha_r t + (invmx ((M (q t))^T) *m L^T *m (s t)^T)^T.
 
+(* juste utiliser symE*)
 Lemma Msym : forall t, (M (q t))^T = M (q t).
 Proof.
-Admitted.
+move => t.
+move: (Missym (q t)).
+rewrite symE //=.
+symmetry.
+by apply /eqP.
+Qed.
 
-Lemma eqn3 t : u^T = (M (q t)) *m (alpha_dot3 t)^T + (C (q t) (alpha t)) *m (alpha t)^T + g (q t) - tau_ext (q t) + L^T *m (s t)^T. 
+Hypothesis sis0 : alpha = alpha_r . (* IMPORTANT : on est dans le cas "parfait".
+                                       comment formaliser le cas imparfait? *)
+Variable up : 'rV[R]_n.
+Hypothesis uup : u = up.
+Lemma eqn3 t : up^T= (M (q t)) *m (alpha_dot3 t)^T + (C (q t) (alpha t)) *m (alpha t)^T + g (q t) - tau_ext (q t) + L^T *m (s t)^T. 
 Proof.
-rewrite (eqn2 t) /s /=.
+rewrite -uup.
+rewrite (eqn2 t) !sis0 /= /alpha_dot3 /alpha_dot sis0 /=.
+have s0 : s = 0 by rewrite /s sis0 //= subrr.
 have H : M (q t) *m invmx ((M (q t))) = 1.
   rewrite mulmxV => //=; last first.
     by rewrite Misinv.
-rewrite /alpha_dot3 /alpha_dot /=.
 rewrite !Msym /=.
-Search ((_ *m _)^T).
-rewrite !trmx_mul /= !trmxK /= !mulmxA /= !trmx_inv //=.
-rewrite !mulmxDl /= !addrA /=.
-Search invmx.
-Admitted.
+by rewrite !trmx_mul /= !trmxK /= !mulmxA /= !trmx_inv //= s0 !mul0mx !trmx0 !mulmx0 !addr0.
+Qed.
 
 Variable K : 'M[R]_n.
 Hypothesis Kisposdef : posdefmx K.
 Hypothesis L_eq : forall t, L = (C (q t) (alpha t)) + K.
-Lemma eqn4 t : 
-u^T = (M (q t)) *m (alpha_dot3 t)^T + (C (q t) (alpha t)) *m (alpha t)^T + g (q t) - tau_ext (q t) + K^T *m (s t)^T. 
+Hypothesis r_dot3 : alpha_dot3 = 'D_1 alpha_r.
+Lemma eqn5 t : 
+up^T = (M (q t)) *m ('D_1 alpha_r t)^T + (C (q t) (alpha t)) *m (alpha_r t)^T + g (q t) - tau_ext (q t) + K^T *m (s t)^T. 
 Proof.
+rewrite -uup.
 have eqn3' := eqn3 t.
 rewrite (L_eq t) in eqn3'.
 rewrite /s. rewrite /s in eqn3'.
+rewrite -uup in eqn3'.
 rewrite eqn3'.
-rewrite /alpha_dot3 /=.
-f_equal.
-Abort.
+have s0 : s = 0 by rewrite /s sis0 //= subrr.
+by rewrite !sis0 /= subrr !trmx0 !mulmx0 !addr0 r_dot3.
+Qed.
 
-
+Lemma eqn6 t : M(q t) *m ('D_1 s t)^T = - C (q t) (alpha t) *m (s t)^T -  K^T *m (s t)^T. 
+Proof.
+have eqn1' := eqn1 t.
+have H5 := eqn5 t.
+rewrite uup H5 /= /alpha_dot in eqn1'.
+rewrite /s /=.
+have H : M (q t) *m invmx ((M (q t))) = 1.
+  rewrite mulmxV => //=; last first.
+  by rewrite Misinv.
+have H1 :  M (q t) *m ('D_1 alpha t)^T + C (q t) (alpha t) *m (alpha t)^T = M (q t) *m ('D_1 alpha_r t)^T + C (q t) (alpha t) *m (alpha_r t)^T  + K^T *m (s t)^T by admit.
+rewrite !linearD /= !linearN.
+rewrite /=.
+rewrite !linearD /= !linearN /= in H1.
+rewrite -!mulNmx /=.
+rewrite deriveD /=.
+rewrite !linearD /=.
+rewrite !linearN /=.
+rewrite (_ : 'D_1 (- alpha) t = - ('D_1 alpha t)); last first.
+by rewrite deriveN.
+rewrite !linearN /=.
+rewrite !opprK.
+Admitted.
 End physicalmodel.
 End PhysicalModel.
