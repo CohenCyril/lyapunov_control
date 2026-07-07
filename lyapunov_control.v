@@ -51,6 +51,7 @@ Lemma eqn2 t : u^T = (M (q t)) *m (alpha_dot t)^T + (C (q t) (alpha t)) *m (alph
 
 Variable L : 'M[R]_n.
 Variable alpha_r : R -> 'rV[R]_n. (* TODO formaliser sa definition*)
+Hypothesis alpha_r_derive : forall t, derivable alpha_r t 1.
 Definition s := alpha_r - alpha. 
 
 Lemma Misinv : forall t, (M (q t)) \in unitmx.
@@ -112,18 +113,46 @@ rewrite /s /=.
 have H : M (q t) *m invmx ((M (q t))) = 1.
   rewrite mulmxV => //=; last first.
   by rewrite Misinv.
-have H1 :  M (q t) *m ('D_1 alpha t)^T + C (q t) (alpha t) *m (alpha t)^T = M (q t) *m ('D_1 alpha_r t)^T + C (q t) (alpha t) *m (alpha_r t)^T  + K^T *m (s t)^T by admit.
-rewrite !linearD /= !linearN.
-rewrite /=.
-rewrite !linearD /= !linearN /= in H1.
-rewrite -!mulNmx /=.
-rewrite deriveD /=.
-rewrite !linearD /=.
-rewrite !linearN /=.
+rewrite !deriveD => //=.
 rewrite (_ : 'D_1 (- alpha) t = - ('D_1 alpha t)); last first.
-by rewrite deriveN.
-rewrite !linearN /=.
-rewrite !opprK.
-Admitted.
+  by rewrite deriveN. 
+have eqn1'' :
+    M (q t) *m ('D_1 alpha t)^T + C (q t) (alpha t) *m (alpha t)^T =
+    M (q t) *m ('D_1 alpha_r t)^T + C (q t) (alpha t) *m (alpha_r t)^T +
+    K^T *m ((alpha_r - alpha) t)^T.
+  move: eqn1'.
+  rewrite [in X in _ = X -> _]addrAC.
+  rewrite -[in X in _ = X -> _]addrA.
+  rewrite -[in X in _ = X -> _]addrA.
+  rewrite [- tau_ext (q t) + (tau_ext (q t) + K^T *m ((alpha_r - alpha) t)^T)]addrA.
+  rewrite [- tau_ext (q t) + tau_ext (q t)]addNr.
+  rewrite add0r.
+  rewrite [X in _ = X]addrAC.
+  by move=> /addIr.
+rewrite linearB /= mulmxBr linearB /= mulmxBr mulmxBr.
+apply/eqP. 
+rewrite -subr_eq -addrA addrC eq_sym -subr_eq -addrA.
+apply/eqP.
+move: eqn1''.
+rewrite addrC [X in _ = X -> _]addrC => /(canRL (addrK _)) ->.
+rewrite addrA addrAC addrC !opprD addrA !opprK.
+have hK : K^T *m ((alpha_r - alpha) t)^T =
+          K^T *m (alpha_r t)^T - K^T *m (alpha t)^T.
+  by rewrite -mulmxBr -linearB.
+rewrite hK.
+have cK :
+    - (K^T *m (alpha_r t)^T - K^T *m (alpha t)^T) - M (q t) *m ('D_1 alpha_r t)^T -
+    C (q t) (alpha t) *m (alpha_r t)^T + C (q t) (alpha t) *m (alpha t)^T +
+    (K^T *m (alpha_r t)^T - K^T *m (alpha t)^T)
+  = - M (q t) *m ('D_1 alpha_r t)^T - C (q t) (alpha t) *m (alpha_r t)^T +
+    C (q t) (alpha t) *m (alpha t)^T.
+  set X := K^T *m (alpha_r t)^T - K^T *m (alpha t)^T.
+  rewrite addrAC [_ + X]addrC !addrA subrr add0r //=.
+  by rewrite mulNmx.
+rewrite cK /= mulNmx opprK /=.
+by rewrite !mulNmx addrAC.
+by apply derivableN.
+Qed. 
+
 End physicalmodel.
 End PhysicalModel.
