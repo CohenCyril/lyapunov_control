@@ -19,6 +19,13 @@ Import numFieldNormedType.Exports.
 Local Open Scope ring_scope.
 Local Open Scope classical_set_scope.
 
+Instance is_derive_mulmx {R : realFieldType} {V : normedModType R} n m p
+    (M : V -> 'M[R]_(n, m)) M'
+    (N : V -> 'M[R]_(m, p)) N' (t : V) w :
+  is_derive t w M M'  -> is_derive t w N N' ->
+  is_derive t w (fun t => M t *m N t) ((M' *m N t) + (M t *m N')).
+Admitted.
+
 Module PhysicalModel.
 Section physicalmodel.
 Variable R : realType.
@@ -158,7 +165,7 @@ by rewrite !mulNmx addrAC.
 by apply derivableN.
 Qed. 
 
-Let V1 t := 2^-1 *m (s t) *m M(q t) *m (s t)^T.
+Let V1 t := 2^-1 *m (s t) *m (M \o q) t *m (s t)^T.
 
 Lemma V1_diff t : derivable V1 t 1.
 Proof.
@@ -173,7 +180,22 @@ apply/derivableD => //=.
 apply/derivableN => //=.
 Qed.
 
-Lemma derive_V1 t : 'D_1 V1 t = 2^-1 *m s t *m
+Lemma is_derive_V1 t M' sT' :   
+  is_derive t (1 : R^o) (M \o q) M' ->
+  is_derive t (1 : R^o) (fun t => (s t)^T) sT' ->
+  is_derive t (1 : R^o) V1 (2^-1 *m s t *m (M' *m (s t)^T + 2 *m M (q t) *m sT')).
+Proof.
+move=> der_Mq der_sT.
+Set Typeclasses Debug.
+rewrite /V1.
+eapply is_derive_mulmx.
+Fail typeclasses eauto.
+STOP.
+
+Admitted.
+
+
+Lemma derive_V1 t : 'D_1 V1 t =_wd 2^-1 *m s t *m
              ('D_1 (M \o q) t *m (s t)^T 
               + 2 *m M (q t) *m 'D_1 (fun t => (s t)^T) t).
 Proof.
@@ -218,6 +240,7 @@ congr(_ *m _).
 change (2 *m M (q t)) with ((1 + 1) *m M (q t)).
 by rewrite mulmxDl mul1mx => //=.
 rewrite /s => //=.
+apply: ex_derive.
 apply derivableD => //=.
 apply derivableN => //=.
 rewrite derivable_trmx.
