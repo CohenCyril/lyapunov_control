@@ -23,7 +23,8 @@ Module PhysicalModel.
 Section physicalmodel.
 Variable R : realType.
 Variable n : nat.
-Definition Q := [set : 'rV[R]_n]. (* configuration space *)
+Hypothesis n_gt0 : (0 < n)%N.
+Let Q := [set : 'rV[R]_n]. (* configuration space *)
 Variable q : R -> 'rV[R]_n.
 Hypothesis qinQ : forall t, q t \in Q.
 Variable alpha : R -> 'rV[R]_n.  (* configuration velocity *)
@@ -31,14 +32,16 @@ Variable g : 'rV[R]_n -> 'cV[R]_n.
 Variable M : 'rV[R]_n -> 'M[R]_n. (* mass matrix *)
 Hypothesis Misposdef : forall q, posdefmx (M q).
 Hypothesis Missym : forall q, (M q) \is sym n R.
+Hypothesis q_derivable : forall t : R, derivable q t 1.
+Hypothesis Mq_derivable : forall t : R, derivable (fun t0 => M (q t0)) t 1.
 Variable p : nat. (* nombre d'efforts externes *)
 Variable f_ext : 'I_p -> 'rV[R]_n -> 'rV[R]_6.  (* cinématique directe du point i *)
 Variable F_ext : 'I_p -> 'cV[R]_6. 
-Definition J (i : 'I_p) (qv : 'rV[R]_n) : 'M[R]_(6, n) := (jacobian (f_ext i) qv)^T.
+Let J (i : 'I_p) (qv : 'rV[R]_n) : 'M[R]_(6, n) := (jacobian (f_ext i) qv)^T.
 Variable C : 'rV[R]_n -> 'rV[R]_n -> 'M[R]_n. (* coriolis and centripetal effects *)
-Definition tau_ext (qv : 'rV[R]_n) : 'cV[R]_n  := \sum_(i < p) (J i qv)^T *m (F_ext i).
+Let tau_ext (qv : 'rV[R]_n) : 'cV[R]_n  := \sum_(i < p) (J i qv)^T *m (F_ext i).
 Variable u : 'rV[R]_n.
-Definition alpha_dot t := 'D_1 alpha t.
+Let alpha_dot t := 'D_1 alpha t.
 Hypothesis alpha_derivable : forall t, derivable alpha t 1.
 Hypothesis eqn1 : forall t, 
   (M (q t)) *m (alpha_dot t)^T + (C (q t) (alpha t)) *m (alpha t)^T + g (q t)
@@ -46,20 +49,21 @@ Hypothesis eqn1 : forall t,
 (* TODO voir dependance au temps ? typiquement ca peut etre n'importe quoi t? 
    a autre chose ? *)
 
-Lemma eqn2 t : u^T = (M (q t)) *m (alpha_dot t)^T + (C (q t) (alpha t)) *m (alpha t)^T + g (q t) - tau_ext (q t). Proof. by rewrite (eqn1 t) -addrA subrr addr0. Qed.
+Lemma eqn2 t : u^T = (M (q t)) *m (alpha_dot t)^T + (C (q t) (alpha t)) *m (alpha t)^T + g (q t) - tau_ext (q t). Proof.
+ by rewrite (eqn1 t) -addrA subrr addr0. Qed.
 (* TODO integral gain formalization? *)
 
 Variable L : 'M[R]_n.
 Variable alpha_r : R -> 'rV[R]_n. (* TODO formaliser sa definition*)
 Hypothesis alpha_r_derive : forall t, derivable alpha_r t 1.
-Definition s := alpha_r - alpha. 
+Let s := alpha_r - alpha. 
 
 Lemma Misinv : forall t, (M (q t)) \in unitmx.
 (* TODO *)
 Admitted.
 
 (* TODO reference configuration acceleration*)
-Definition alpha_dot3 t := 'D_1 alpha_r t + (invmx ((M (q t))^T) *m L^T *m (s t)^T)^T.
+Let alpha_dot3 t : 'rV_n := 'D_1 alpha_r t + (invmx ((M (q t))^T) *m L^T *m (s t)^T)^T.
 
 (* juste utiliser symE*)
 Lemma Msym : forall t, (M (q t))^T = M (q t).
@@ -153,6 +157,93 @@ rewrite cK /= mulNmx opprK /=.
 by rewrite !mulNmx addrAC.
 by apply derivableN.
 Qed. 
+
+Let V1 t := 2^-1 *m (s t) *m M(q t) *m (s t)^T.
+
+Lemma V1_diff t : derivable V1 t 1.
+Proof.
+rewrite /V1 /s.
+apply/derivable_mulmx => //=.
+apply/derivable_mulmx => //=.
+apply/derivable_mulmx => //=.
+apply/derivableD => //=.
+apply/derivableN => //=.
+rewrite derivable_trmx.
+apply/derivableD => //=.
+apply/derivableN => //=.
+Qed.
+
+Lemma derive_V1 t : 'D_1 V1 t = 2^-1 *m s t *m
+             ('D_1 (M \o q) t *m (s t)^T 
+              + 2 *m M (q t) *m 'D_1 (fun t => (s t)^T) t).
+Proof.
+rewrite /= /V1 /=.
+under eq_fun do rewrite -!mulmxA.
+rewrite !derive_mulmx => //=.
+rewrite !fctE /=.
+rewrite derive_cst mul0mx add0r /=.
+rewrite -!mulmxA.
+congr(_*m_).
+rewrite !derive_trmx => //=.
+rewrite !mulmxA /=.
+rewrite (_ : (fun t0 => s t0 *m (M (q t0) *m (s t0)^T)) 
+           = fun t0 => (fun t0 => s t0) t0 *m (fun t0 => M (q t0) *m (s t0)^T) t0);
+  last by [].
+have [n' Hn] : {n' | n = n'.+1}.
+  exists n.-1. 
+  rewrite prednK //=.
+  subst n.
+rewrite !derive_mulmx => //=.
+rewrite !derive_trmx => //=.
+rewrite mulmxDr [in RHS]mulmxDr !mulmxA.
+have MsymT : M (q t) = (M (q t))^T.
+  by apply/eqP; rewrite -symE Missym.
+have Hswap : 'D_1 s t *m (M (q t) *m (s t)^T)
+           = s t *m M (q t) *m ('D_1 s t)^T.
+  have hs : ('D_1 s t *m (M (q t) *m (s t)^T))^T
+          = s t *m M (q t) *m ('D_1 s t)^T.
+    by rewrite !trmx_mul /= !trmxK -MsymT.
+  have hB : (s t *m M (q t) *m ('D_1 s t)^T)^T
+          = s t *m M (q t) *m ('D_1 s t)^T.
+    by rewrite {1}[s t *m M (q t) *m ('D_1 s t)^T]mx11_scalar
+               tr_scalar_mx -mx11_scalar.
+  by rewrite -[LHS]trmxK hs hB.
+rewrite -mulmxA Hswap.
+rewrite addrA -[s t *m M (q t) *m ('D_1 s t)^T + _]addrC.
+rewrite -addrA -mulmxDl.
+congr (_ + _ *m _).
+rewrite -!mulmxA.
+rewrite -mulmxDr.
+congr(_ *m _).
+change (2 *m M (q t)) with ((1 + 1) *m M (q t)).
+by rewrite mulmxDl mul1mx => //=.
+rewrite /s => //=.
+apply derivableD => //=.
+apply derivableN => //=.
+rewrite derivable_trmx.
+rewrite /s.
+apply derivableD => //=.
+apply derivableN => //=.
+rewrite /s.
+apply derivableD => //=.
+apply derivableN => //=.
+apply/derivable_mulmx => //=.
+rewrite /s.
+rewrite derivable_trmx.
+apply derivableD => //=.
+apply derivableN => //=.
+rewrite /s.
+apply derivableD => //=.
+apply derivableN => //=.
+apply/derivable_mulmx => //=.
+apply derivableD => //=.
+apply derivableN => //=.
+apply/derivable_mulmx => //=.
+rewrite derivable_trmx.
+rewrite /s.
+apply derivableD => //=.
+apply derivableN => //=.
+Qed.
 
 End physicalmodel.
 End PhysicalModel.
